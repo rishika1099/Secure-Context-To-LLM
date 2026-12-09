@@ -4,6 +4,8 @@ For the industry context, project scope and expected outcomes, see the [project 
 
 Giving AI client context without exposing client data (DSI industry project p040 with LPL Financial).
 
+**Presentation:** [view the slides online](https://raw.githack.com/Chaitya0623/secure-context/main/prototype/index.html#1) (the whole story and results, use the arrow keys to move between slides) or try the [interactive walkthrough](https://raw.githack.com/Chaitya0623/secure-context/main/prototype/walkthrough.html). Both are rendered straight from `prototype/` on `main`.
+
 An advisor's AI assistant is more useful when it knows the client's goals, holdings and history, but sending the full client file to a model provider exposes far more than the task needs. This repo builds and evaluates a privacy-preserving context layer:
 
 1. **Detect** identifiers in structured fields and free-text advisor notes.
@@ -22,7 +24,7 @@ LPL client data is not available, so the evaluation runs on public datasets, eac
 |---|---|---|---|---|
 | Client profiles | [Finance-Agentic-AI/Financial-Advisory-Clients](https://hf.co/datasets/Finance-Agentic-AI/Financial-Advisory-Clients) | 5,000 clients | MIT | age, income, marital status, dependents, portfolio value, goal, horizon, risk tolerance, topics discussed, recommended products |
 | Population directory | [Census ACS PUMS 2023, 1-year](https://www.census.gov/programs-surveys/acs/microdata.html) (NY, NJ, CA, TX, FL, IL) | 978,284 adults | public domain | real age, state, local area (PUMA), occupation and income; the attacker's reference data for re-identification |
-| Wealth and portfolios | [Federal Reserve SCF 2022](https://www.federalreserve.gov/econres/scf_2022.htm) summary extract | 22,975 records | public domain | financial assets and portfolio mix, matched to each directory person by age, income and occupation |
+| Wealth and portfolios | [Federal Reserve SCF 2022](https://www.federalreserve.gov/econres/scf_2022.htm) summary extract | 22,975 records | public domain | financial assets and portfolio mix, matched to each directory person by age, income and occupation; each client's portfolio mix comes from an SCF household of similar age and wealth |
 | Request types | [bitext/Bitext-wealth-management-llm-chatbot-training-dataset](https://hf.co/datasets/bitext/Bitext-wealth-management-llm-chatbot-training-dataset) | 23,806 requests, 24 intents | CDLA-Sharing-1.0 | which client context each kind of request needs; realistic request text |
 | PII documents | [gretelai/synthetic_pii_finance_multilingual](https://hf.co/datasets/gretelai/synthetic_pii_finance_multilingual) (English test split) | 2,891 documents | Apache 2.0 | PII detection benchmark written by a third party |
 
@@ -57,20 +59,23 @@ What could not be measured without LPL data is listed in [docs/FUTURE_WORK.md](d
 
 | | Masking only | Task policy | Adaptive + ledger |
 |---|---|---|---|
-| Clients unique after one request | 98.2% | 0% to 2.0% by task | 0% |
-| Clients with k < 10 after 12 real-mix requests | n/a | 17.3% | 0% |
-| Task utility after 12 requests | 1.00 | 1.00 | 0.99 |
+| Clients with k < 10 after one request | 100% | 0% to 29.9% by task | 0% |
+| Clients unique after one request | 98.4% | 0% to 24.8% by task | 0% |
+| Clients with k < 10 after 12 real-mix requests | n/a | 52.1% | 0% |
+| Task utility after 12 requests | 1.00 | 1.00 | 0.97 |
 
 * **Masking is not enough:** with names and accounts tokenized, 98% of clients are still unique among almost a million real people.
 * **58% of real wealth-management requests need no client data** (Bitext intents), so the cheapest protection is to send nothing for them.
-* **Exposure compounds:** safe-looking single requests leave 17% of clients identifiable after 12; the exposure ledger keeps everyone at k of 10 or more with almost no utility cost.
+* **Fixed rules are not enough either:** the fixed task policies leave up to 30% of clients identifiable per request (portfolio reviews and meeting briefs, mostly through the full sector mix of holdings) and 52% after 12 requests. **The adaptive policy with the exposure ledger keeps every client at k of 10 or more** after 12 requests, at about 3% less utility (9% on the data-heavy tasks).
+* **Sessions can be linked, and it can be stopped:** a script links 93% of a client's meeting briefs across quarters among 1,000 clients despite rotating tokens; one brief format for every client cuts this to 3%, at about half the brief's detail ([docs/LINKING_DEFENSE.md](docs/LINKING_DEFENSE.md)).
+* **Agent memory is safe only when the firm holds it:** letting the firm look up the client's note ends mix-ups (47% to 0%), and keeping only general lessons stops the note from becoming a profile ([docs/MEMORY_AGENT.md](docs/MEMORY_AGENT.md)).
 * **The reference population decides everything:** against one advisor's 150-client book, 83% of clients are identifiable from an income-plan request that is safe against the general population. Minimization has to run inside the firm.
 * **Detection leaks on real-world text:** regex plus Presidio catch 46% of direct identifiers in third-party Gretel documents (addresses 9%).
 * **Transactions are the most identifying data:** one exact transaction singles out 99% of clients.
 * **Split storage with HMAC tokens blocked every key-based attack;** a plain SHA-256 of the SSN was brute-forced.
 * **Strategy protection:** binding queries to the advisor's real clients plus coarse answers kept every planted rule at chance after 2,000 queries.
 
-Full method and numbers: [docs/EVALUATION.md](docs/EVALUATION.md). Which fields each task actually needs, measured with counterfactuals: [docs/COUNTERFACTUAL.md](docs/COUNTERFACTUAL.md). Which fields are harmless alone but identifying together, and two gaps in how k is counted (household, crowd homogeneity): [docs/COMBINATIONS.md](docs/COMBINATIONS.md). Red-team stress test, where an attacker tries to extract PII through the whole pipeline over a conversation: [docs/REDTEAM.md](docs/REDTEAM.md). Hosted-model results (nvidia/gliner-PII, LLM answers, LLM attacker): `bash scripts/run_with_nvidia.sh`.
+Full method and numbers: [docs/EVALUATION.md](docs/EVALUATION.md). Which fields each task actually needs, measured with counterfactuals: [docs/COUNTERFACTUAL.md](docs/COUNTERFACTUAL.md). Which fields are harmless alone but identifying together, and gaps in how k is counted (household, crowd homogeneity): [docs/COMBINATIONS.md](docs/COMBINATIONS.md); the sector-mix fix to k and what it changed: [docs/SECTOR_MIX_K.md](docs/SECTOR_MIX_K.md). Red-team stress test, where an attacker tries to extract PII through the whole pipeline over a conversation: [docs/REDTEAM.md](docs/REDTEAM.md). Hosted-model results (nvidia/gliner-PII, LLM answers, LLM attacker): `bash scripts/run_with_nvidia.sh`.
 
 ## Try it
 
